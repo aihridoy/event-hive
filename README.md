@@ -6,7 +6,7 @@ Built with **Node.js, TypeScript, Express 5 and PostgreSQL** using raw parameter
 
 | | Link |
 | :--- | :--- |
-| Live API | `https://<your-service>.onrender.com` *(to be added after deployment)* |
+| Live API | https://event-hive-cbzk.onrender.com |
 | Interview Video | *(to be added)* |
 | Repository | https://github.com/aihridoy/event-hive |
 
