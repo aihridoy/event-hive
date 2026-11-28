@@ -24,7 +24,9 @@ const getEventById = async (id: number): Promise<IEventWithOrganizer> => {
         throw new AppError(404, "Organizer not found");
     }
 
-    return { ...event, organizer };
+    const { created_at, updated_at, ...rest } = event;
+
+    return { ...rest, organizer, created_at, updated_at };
 };
 
 const updateEvent = async (id: number, userId: number, payload: UpdateEventInput): Promise<IEvent> => {

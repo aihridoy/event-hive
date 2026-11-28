@@ -1,4 +1,5 @@
 import { pool } from "../../config/db";
+import { AppError } from "../../utils/AppError";
 import { BookingWithEventRow, IBooking } from "./booking.interface";
 import { CreateBookingInput } from "./booking.validation";
 
@@ -8,10 +9,14 @@ const create = async (payload: CreateBookingInput, attendeeId: number, totalPric
     try {
         await client.query("BEGIN");
 
-        await client.query(
-            "UPDATE events SET available_seats = available_seats - $1 WHERE id = $2",
+        const seatResult = await client.query(
+            "UPDATE events SET available_seats = available_seats - $1 WHERE id = $2 AND available_seats >= $1",
             [payload.tickets_booked, payload.event_id],
         );
+
+        if (seatResult.rowCount === 0) {
+            throw new AppError(400, "Insufficient available seats for this event");
+        }
 
         const result = await client.query<IBooking>(
             `INSERT INTO bookings (event_id, attendee_id, tickets_booked, total_price)
@@ -58,9 +63,13 @@ const cancel = async (booking: IBooking): Promise<IBooking> => {
         await client.query("BEGIN");
 
         const result = await client.query<IBooking>(
-            "UPDATE bookings SET status = 'cancelled' WHERE id = $1 RETURNING *",
+            "UPDATE bookings SET status = 'cancelled' WHERE id = $1 AND status = 'confirmed' RETURNING *",
             [booking.id],
         );
+
+        if (result.rowCount === 0) {
+            throw new AppError(409, "Booking is already cancelled");
+        }
 
         await client.query(
             "UPDATE events SET available_seats = available_seats + $1 WHERE id = $2",
