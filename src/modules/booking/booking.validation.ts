@@ -1,0 +1,14 @@
+import { z } from "zod";
+
+export const createBookingSchema = z.object({
+    event_id: z.number({ error: "Event id must be a number" })
+        .int("Event id must be a whole number")
+        .positive("Event id must be greater than 0")
+        .max(2147483647, "Event id is too large"),
+    tickets_booked: z.number({ error: "Tickets booked must be a number" })
+        .int("Tickets booked must be a whole number")
+        .positive("Tickets booked must be greater than 0")
+        .max(2147483647, "Tickets booked is too large"),
+});
+
+export type CreateBookingInput = z.infer<typeof createBookingSchema>;
