@@ -1,4 +1,3 @@
--- users table
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
@@ -10,7 +9,6 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- events table
 CREATE TABLE IF NOT EXISTS events (
   id               SERIAL PRIMARY KEY,
   title            TEXT          NOT NULL,
@@ -27,7 +25,6 @@ CREATE TABLE IF NOT EXISTS events (
   CONSTRAINT events_available_within_total CHECK (available_seats <= total_seats)
 );
 
---   bookings table
 CREATE TABLE IF NOT EXISTS bookings (
   id              SERIAL PRIMARY KEY,
   event_id        INTEGER       NOT NULL REFERENCES events (id) ON DELETE CASCADE,
@@ -40,12 +37,10 @@ CREATE TABLE IF NOT EXISTS bookings (
   updated_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
--- Indexes on foreign keys
 CREATE INDEX IF NOT EXISTS idx_events_organizer_id  ON events (organizer_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_event_id    ON bookings (event_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_attendee_id ON bookings (attendee_id);
 
--- Refresh updated_at automatically on every UPDATE
 CREATE OR REPLACE FUNCTION set_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN

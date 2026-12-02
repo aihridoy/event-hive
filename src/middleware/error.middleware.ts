@@ -2,6 +2,13 @@ import { NextFunction, Request, Response } from "express";
 import { AppError, ErrorDetail } from "../utils/AppError";
 import { DatabaseError } from "pg";
 
+const isClientRequestError = (error: unknown): error is Error & { status: number } =>
+    error instanceof Error &&
+    "status" in error &&
+    typeof error.status === "number" &&
+    error.status >= 400 &&
+    error.status < 500;
+
 export const errorHandler = (error: unknown, _req: Request, res: Response, next: NextFunction): void => {
     if (res.headersSent) {
         next(error);
@@ -25,6 +32,12 @@ export const errorHandler = (error: unknown, _req: Request, res: Response, next:
     } else if (error instanceof DatabaseError && error.code === "23514") {
         statusCode = 400;
         message = "Value violates a database rule";
+    } else if (error instanceof DatabaseError && error.code === "22003") {
+        statusCode = 400;
+        message = "Numeric value is out of range";
+    } else if (isClientRequestError(error)) {
+        statusCode = error.status;
+        message = error.message;
     } else {
         console.error(error);
     }

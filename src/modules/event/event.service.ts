@@ -1,7 +1,8 @@
 import { AppError } from "../../utils/AppError";
+import { parseWithSchema } from "../../utils/parseWithSchema";
 import type { IEvent, IEventWithOrganizer } from "./event.interface";
 import { EventRepository } from "./event.repository";
-import type { CreateEventInput, UpdateEventInput } from "./event.validation";
+import { updateEventSchema, type CreateEventInput } from "./event.validation";
 
 const createEvent = async (payload: CreateEventInput, organizerId: number): Promise<IEvent> => {
     return EventRepository.create(payload, organizerId);
@@ -29,7 +30,7 @@ const getEventById = async (id: number): Promise<IEventWithOrganizer> => {
     return { ...rest, organizer, created_at, updated_at };
 };
 
-const updateEvent = async (id: number, userId: number, payload: UpdateEventInput): Promise<IEvent> => {
+const updateEvent = async (id: number, userId: number, body: unknown): Promise<IEvent> => {
     const event = await EventRepository.findById(id);
 
     if (!event) {
@@ -40,23 +41,9 @@ const updateEvent = async (id: number, userId: number, payload: UpdateEventInput
         throw new AppError(403, "You can only update your own events");
     }
 
-    let availableSeats = event.available_seats;
+    const payload = parseWithSchema(updateEventSchema, body);
 
-    if (payload.total_seats !== undefined) {
-        const soldTickets = await EventRepository.getSoldTickets(id);
-
-        if (payload.total_seats < soldTickets) {
-            throw new AppError(400, `Total seats cannot be lower than tickets already sold (${soldTickets})`);
-        }
-
-        availableSeats = payload.total_seats - soldTickets;
-    }
-
-    return EventRepository.update(id, {
-        ...event,
-        ...payload,
-        available_seats: availableSeats,
-    });
+    return EventRepository.update(id, payload);
 };
 
 const deleteEvent = async (id: number, userId: number): Promise<void> => {
@@ -68,12 +55,6 @@ const deleteEvent = async (id: number, userId: number): Promise<void> => {
 
     if (event.organizer_id !== userId) {
         throw new AppError(403, "You can only delete your own events");
-    }
-
-    const soldTickets = await EventRepository.getSoldTickets(id);
-
-    if (soldTickets > 0) {
-        throw new AppError(400, "Cannot delete an event that has confirmed bookings");
     }
 
     await EventRepository.remove(id);

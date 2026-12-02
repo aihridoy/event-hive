@@ -1,6 +1,12 @@
+import type { PoolClient } from "pg";
 import { pool } from "../../config/db";
-import type { EventOrganizer, EventUpdateData, IEvent } from "./event.interface";
-import type { CreateEventInput } from "./event.validation";
+import { AppError } from "../../utils/AppError";
+import type { EventOrganizer, IEvent } from "./event.interface";
+import type { CreateEventInput, UpdateEventInput } from "./event.validation";
+
+const UPDATABLE_COLUMNS = ["title", "description", "category", "date", "location", "total_seats", "price"] as const;
+
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
 const create = async (payload: CreateEventInput, organizerId: number): Promise<IEvent> => {
     const result = await pool.query<IEvent>(
@@ -28,7 +34,7 @@ const findAll = async (search: string): Promise<IEvent[]> => {
         `SELECT * FROM events
          WHERE title ILIKE $1 OR description ILIKE $1
          ORDER BY created_at DESC`,
-        [`%${search}%`],
+        [`%${escapeLike(search)}%`],
     );
 
     return result.rows;
@@ -52,8 +58,14 @@ const findOrganizer = async (organizerId: number): Promise<EventOrganizer | unde
     return result.rows[0];
 };
 
-const getSoldTickets = async (eventId: number): Promise<number> => {
-    const result = await pool.query<{ sold: number }>(
+const lockById = async (client: PoolClient, id: number): Promise<boolean> => {
+    const result = await client.query("SELECT id FROM events WHERE id = $1 FOR UPDATE", [id]);
+
+    return result.rowCount === 1;
+};
+
+const countSoldTickets = async (client: PoolClient, eventId: number): Promise<number> => {
+    const result = await client.query<{ sold: number }>(
         `SELECT COALESCE(SUM(tickets_booked), 0)::int AS sold
          FROM bookings
          WHERE event_id = $1 AND status = 'confirmed'`,
@@ -63,31 +75,80 @@ const getSoldTickets = async (eventId: number): Promise<number> => {
     return result.rows[0]?.sold ?? 0;
 };
 
-const update = async (id: number, data: EventUpdateData): Promise<IEvent> => {
-    const result = await pool.query<IEvent>(
-        `UPDATE events
-         SET title = $1, description = $2, category = $3, date = $4, location = $5,
-             total_seats = $6, available_seats = $7, price = $8
-         WHERE id = $9
-         RETURNING *`,
-        [
-            data.title,
-            data.description,
-            data.category,
-            data.date,
-            data.location,
-            data.total_seats,
-            data.available_seats,
-            data.price,
-            id,
-        ],
-    );
+const update = async (id: number, payload: UpdateEventInput): Promise<IEvent> => {
+    const client = await pool.connect();
 
-    return result.rows[0] as IEvent;
+    try {
+        await client.query("BEGIN");
+
+        if (!(await lockById(client, id))) {
+            throw new AppError(404, "Event not found");
+        }
+
+        const setClauses: string[] = [];
+        const values: unknown[] = [];
+
+        for (const column of UPDATABLE_COLUMNS) {
+            const value = payload[column];
+
+            if (value !== undefined) {
+                values.push(value);
+                setClauses.push(`${column} = $${values.length}`);
+            }
+        }
+
+        if (payload.total_seats !== undefined) {
+            const soldTickets = await countSoldTickets(client, id);
+
+            if (payload.total_seats < soldTickets) {
+                throw new AppError(400, `Total seats cannot be lower than tickets already sold (${soldTickets})`);
+            }
+
+            values.push(payload.total_seats - soldTickets);
+            setClauses.push(`available_seats = $${values.length}`);
+        }
+
+        values.push(id);
+
+        const result = await client.query<IEvent>(
+            `UPDATE events SET ${setClauses.join(", ")} WHERE id = $${values.length} RETURNING *`,
+            values,
+        );
+
+        await client.query("COMMIT");
+        return result.rows[0] as IEvent;
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 };
 
 const remove = async (id: number): Promise<void> => {
-    await pool.query("DELETE FROM events WHERE id = $1", [id]);
+    const client = await pool.connect();
+
+    try {
+        await client.query("BEGIN");
+
+        if (!(await lockById(client, id))) {
+            throw new AppError(404, "Event not found");
+        }
+
+        const soldTickets = await countSoldTickets(client, id);
+
+        if (soldTickets > 0) {
+            throw new AppError(400, "Cannot delete an event that has confirmed bookings");
+        }
+
+        await client.query("DELETE FROM events WHERE id = $1", [id]);
+        await client.query("COMMIT");
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 };
 
 export const EventRepository = {
@@ -95,7 +156,6 @@ export const EventRepository = {
     findAll,
     findById,
     findOrganizer,
-    getSoldTickets,
     update,
     remove,
 };

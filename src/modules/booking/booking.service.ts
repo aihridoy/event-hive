@@ -23,9 +23,7 @@ const createBooking = async (payload: CreateBookingInput, userId: number): Promi
         throw new AppError(400, "Insufficient available seats for this event");
     }
 
-    const totalPrice = Number(event.price) * payload.tickets_booked;
-
-    return BookingRepository.create(payload, userId, totalPrice);
+    return BookingRepository.create(payload, userId);
 };
 
 const getMyBookings = async (userId: number): Promise<IBookingWithEvent[]> => {
