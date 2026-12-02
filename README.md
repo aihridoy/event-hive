@@ -7,7 +7,7 @@ Built with **Node.js, TypeScript, Express 5 and PostgreSQL** using raw parameter
 | | Link |
 | :--- | :--- |
 | Live API | https://event-hive-cbzk.onrender.com |
-| Interview Video | *(to be added)* |
+| Interview Video | https://drive.google.com/drive/folders/17HE-9SRbmUUQF8EWW9h-h0X3MX4vuWSV |
 | Repository | https://github.com/aihridoy/event-hive |
 
 ---
